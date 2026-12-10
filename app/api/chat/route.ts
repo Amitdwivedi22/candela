@@ -1,5 +1,5 @@
 import type { BriefSection, FormInput } from "@/types";
-import { groqChat } from "@/lib/groq";
+import { geminiChat } from "@/lib/gemini";
 
 function streamText(text: string) {
   const encoder = new TextEncoder();
@@ -118,7 +118,7 @@ export async function POST(req: Request) {
         ? AbortSignal.any([req.signal, timeoutSignal])
         : timeoutSignal;
 
-    const text = await groqChat(
+    const text = await geminiChat(
       [{ role: "system", content: systemPrompt }, ...historyTurns],
       signal
     );
@@ -146,7 +146,7 @@ export async function POST(req: Request) {
 
     let message = err instanceof Error ? err.message : "Internal Server Error";
     if (err?.status === 429 || message.includes("429") || message.includes("Quota exceeded")) {
-      message = "Groq rate limit exceeded. Please try again later.";
+      message = "Gemini rate limit exceeded. Please try again later.";
     }
 
     console.error("Chat API error:", error);

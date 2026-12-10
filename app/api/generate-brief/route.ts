@@ -1,5 +1,5 @@
 import { buildPrompt } from "@/lib/buildPrompt";
-import { generateBrief, refineBrief } from "@/lib/groq";
+import { generateBrief, refineBrief } from "@/lib/gemini";
 import { parseBrief } from "@/lib/parseBrief";
 import {
   buildCommercePrompt,
@@ -313,7 +313,7 @@ export async function POST(req: Request) {
 
     let message = err.message || "Internal Server Error";
     if (err?.status === 429 || message.toLowerCase().includes("rate limit")) {
-      message = "Groq rate limit exceeded. Please try again later.";
+      message = "Gemini rate limit exceeded. Please try again later.";
     }
 
     console.error("Error generating brief:", error);

@@ -34,7 +34,7 @@ A student signs in, selects a domain (Tech, Commerce, or Engineering), and enter
 - Difficulty level (1 = Beginner → 5 = Expert)
 - Optional syllabus text or an uploaded file (PDF, TXT, Markdown)
 
-The app builds a prompt tailored to those inputs, sends it to Groq, and parses the LLM response into four structured sections. The student can then push back to request changes, save the brief, track its status, export it as a PDF, or ask follow-up questions in the built-in chat panel.
+The app builds a prompt tailored to those inputs, sends it to Gemini, and parses the LLM response into four structured sections. The student can then push back to request changes, save the brief, track its status, export it as a PDF, or ask follow-up questions in the built-in chat panel.
 
 ---
 
@@ -46,7 +46,7 @@ The app builds a prompt tailored to those inputs, sends it to Groq, and parses t
 | **Domain persistence** | Chosen domain saved per user in MongoDB; re-selected on every login via `PATCH /api/user/domain` |
 | **Calibrated brief generation** | Prompt adapts to week, prior projects, difficulty, domain, and optional syllabus |
 | **Brief validation + auto-retry** | Tech briefs are validated on the server (scaffold structure, checkpoint format, stretch goal); invalid responses trigger one automatic retry with targeted fix instructions |
-| **Brief refinement (pushback)** | Student submits feedback; app sends a four-message Groq conversation (system → user → assistant → user) and returns a rewritten brief |
+| **Brief refinement (pushback)** | Student submits feedback; app sends a four-message Gemini conversation (system → user → assistant → user) and returns a rewritten brief |
 | **Saved briefs** | Generated briefs are stored in MongoDB per user, per domain |
 | **Brief status tracking** | Four states: `saved`, `in_progress`, `completed`, `abandoned` |
 | **Refinement history** | Each pushback round is appended to the brief's `refinements` array in MongoDB |
@@ -59,7 +59,7 @@ The app builds a prompt tailored to those inputs, sends it to Groq, and parses t
 | **Google auth (Firebase)** | Firebase `signInWithPopup` → ID token → NextAuth custom `firebase` provider |
 | **Google auth (OAuth)** | Standard NextAuth Google OAuth provider (optional, enabled when env vars present) |
 | **Session via JWT** | NextAuth JWT strategy; user ID from MongoDB embedded into the token |
-| **Rate limit handling** | 429 from Groq triggers a 10-second client-side wait and one automatic retry |
+| **Rate limit handling** | 429 from Gemini triggers a 10-second client-side wait and one automatic retry |
 | **Navigation progress bar** | Thin animated bar on route transitions via `NavigationProgress` component |
 
 ---
@@ -112,7 +112,7 @@ The app builds a prompt tailored to those inputs, sends it to Groq, and parses t
 | Framework | Next.js 14.2.35 (App Router) |
 | Language | TypeScript |
 | Styling | Tailwind CSS + Framer Motion |
-| LLM | Groq API — `llama-3.3-70b-versatile` (default) or `GROQ_MODEL` env var |
+| LLM | Gemini API — `gemini-3.5-flash` (default) or `GEMINI_MODEL` env var |
 | Database | MongoDB Atlas via Mongoose 9 |
 | Authentication | NextAuth v5 beta (JWT strategy), Firebase client SDK, bcryptjs |
 | File parsing | `pdf-parse` (server-side) |
@@ -172,7 +172,7 @@ The app builds a prompt tailored to those inputs, sends it to Groq, and parses t
 │   ├── exportPDF.ts                # jsPDF brief export (A4, dark theme, 4 sections)
 │   ├── firebase.ts                 # Firebase app initialisation
 │   ├── firebaseAuthClient.ts       # Firebase auth helpers (localhost redirect, error messages)
-│   ├── groq.ts                     # Groq SDK client (generateBrief, refineBrief, groqChat)
+│   ├── gemini.ts                     # Gemini SDK client (generateBrief, refineBrief, geminiChat)
 │   ├── mongodb.ts                  # Mongoose connection (singleton pattern)
 │   ├── parseBrief.ts               # LLM response → BriefSection (with legacy header aliases)
 │   ├── useAuthGuard.ts             # Firebase auth state hook
@@ -304,7 +304,7 @@ Generates a project brief. Dispatches to domain-specific handlers based on `doma
 **Tech-specific behaviour:**
 - Validates all 5 brief rules server-side after generation
 - If validation fails, retries once with a targeted repair prompt
-- Handles Groq 429 with an 8-second sleep and one retry
+- Handles Gemini 429 with an 8-second sleep and one retry
 - Times out after 30 seconds (`AbortSignal.timeout`)
 - `maxDuration = 90` set for Vercel serverless runtime
 
@@ -379,17 +379,17 @@ Returns the authenticated user's current domain. Defaults to `"tech"` if not set
 
 ## Lib Utilities
 
-### `lib/groq.ts`
+### `lib/gemini.ts`
 
-Singleton Groq SDK client. Exposes three functions:
+Singleton Gemini SDK client. Exposes three functions:
 
 | Function | Purpose |
 |---|---|
-| `generateBrief(systemPrompt, userPrompt, opts)` | Two-message completion (system + user). `temperature: 0.2`, `max_tokens: 1200`, `top_p: 0.85` |
+| `generateBrief(systemPrompt, userPrompt, opts)` | Two-message completion (system + user). `temperature: 0.2`, `max_tokens: 3000`, `top_p: 0.85` |
 | `refineBrief(system, user, previousBrief, pushback, opts)` | Four-message completion for pushback refinement. `temperature: 0.3` |
-| `groqChat(messages, signal)` | General chat completion. `temperature: 0.35`, `max_tokens: 900` |
+| `geminiChat(messages, signal)` | General chat completion. `temperature: 0.35`, `max_tokens: 900` |
 
-Default model: `llama-3.3-70b-versatile` (overridable with `GROQ_MODEL`). Client timeout: 20 seconds, 0 retries (retries handled by callers).
+Default model: `gemini-3.5-flash` (overridable with `GEMINI_MODEL`). Client timeout: 20 seconds, 0 retries (retries handled by callers).
 
 ---
 
@@ -481,7 +481,7 @@ The app supports three authentication paths:
 
 - Node.js 18+
 - A MongoDB database (Atlas free tier is sufficient)
-- A Groq API key — free at [console.groq.com](https://console.groq.com) (no credit card required)
+- A Gemini API key — free at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (no credit card required)
 
 ### Installation
 
@@ -509,9 +509,9 @@ Create a `.env.local` file in the project root:
 # Database
 MONGODB_URI=mongodb+srv://<user>:<password>@cluster.mongodb.net/<dbname>
 
-# Groq (required)
-GROQ_API_KEY=gsk_...
-GROQ_MODEL=llama-3.3-70b-versatile   # optional, this is the default
+# Gemini (required)
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-3.5-flash   # optional, this is the default
 
 # NextAuth (required — set both for compatibility)
 AUTH_SECRET=your-random-secret-string
@@ -568,6 +568,8 @@ The project deploys cleanly on Vercel. Important settings:
 |---|---|---|
 | Tech/Software dashboard not loading after domain selection | Next.js router cache serving a stale `/dashboard` page on Vercel before DB update is reflected | Fixed: domain selection now uses `window.location.href` (full page nav) + `/dashboard` has `force-dynamic` |
 | `auth/unauthorized-domain` on Google sign-in | Using `127.0.0.1` instead of `localhost` | Always open `http://localhost:3000` |
-| Groq 429 rate limit | Free tier quota | App retries once automatically after 8–10 seconds |
-| Brief generation times out | Slow Groq response on a long prompt | `maxDuration = 90` on Vercel; client aborts and shows error after 30 seconds |
+| Gemini 429 rate limit | Free tier quota | App retries once automatically after 8–10 seconds |
+| Brief generation times out | Slow Gemini response on a long prompt | `maxDuration = 90` on Vercel; client aborts and shows error after 30 seconds |
 | Checkpoint format invalid | LLM not following the `Q[n]: Call fn(args) - your terminal should print val` format | Server validates and retries once with targeted fix instructions |
+
+On Vercel, set the server-side `GEMINI_API_KEY` for each deployment environment and redeploy.
